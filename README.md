@@ -58,6 +58,12 @@ Run `WINDOWS-quick-launch.bat` from the project root.
 
 Run `LINUX-quick-launch.sh` from the project root.
 
+Make the Linux script executable before the first launch:
+
+```bash
+chmod +x LINUX-quick-launch.sh
+```
+
 **macOS:**
 
 Install [Homebrew](https://brew.sh) first. Make the launcher executable once, then run it from the project root:
@@ -68,12 +74,6 @@ chmod +x MACOS-quick-launch.sh
 ```
 
 The script installs FFmpeg and the matching Homebrew Tkinter package when needed, creates `converter/.venv`, installs Python dependencies, and starts the app.
-
-Make the Linux script executable before the first launch:
-
-```bash
-chmod +x LINUX-quick-launch.sh
-```
 
 #### Supported Linux distributions
 

@@ -44,6 +44,8 @@ Install the Python dependency in the same environment used to launch the app. Fr
 python -m pip install -r converter/requirements.txt
 ```
 
+> **Note:** The converter's functionality on macOS devices has not been verified.
+
 On Linux distributions that manage system Python packages, use a virtual environment or the Quick Launch script instead of installing into system Python.
 
 ### Quick Launch™

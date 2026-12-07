@@ -8,7 +8,7 @@ GIF conversion uses a two-pass approach with optimized palette generation. Anima
 
 * **Python 3.10+**
 * **FFmpeg** available as `ffmpeg` in the system `PATH` (with the `libwebp` encoder for WebP output)
-* **Tkinter** (usually included with Python on Windows; may require a separate installation on Linux)
+* **Tkinter** (usually included with Python on Windows; may require a separate installation on Linux and macOS)
 * **tkinterdnd2** for drag-and-drop support
 
 ## Launching
@@ -25,6 +25,17 @@ python converter\gif_converter.py
 
 ```bash
 python3 converter/gif_converter.py
+```
+
+**macOS:**
+
+```bash
+brew install ffmpeg python
+PYTHON="$(brew --prefix python)/bin/python3"
+brew install "python-tk@$("$PYTHON" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+"$PYTHON" -m venv converter/.venv
+converter/.venv/bin/python -m pip install -r converter/requirements.txt
+converter/.venv/bin/python converter/gif_converter.py
 ```
 
 Install the Python dependency in the same environment used to launch the app. From the project root:
@@ -46,6 +57,17 @@ Run `WINDOWS-quick-launch.bat` from the project root.
 **Linux:**
 
 Run `LINUX-quick-launch.sh` from the project root.
+
+**macOS:**
+
+Install [Homebrew](https://brew.sh) first. Make the launcher executable once, then run it from the project root:
+
+```bash
+chmod +x MACOS-quick-launch.sh
+./MACOS-quick-launch.sh
+```
+
+The script installs FFmpeg and the matching Homebrew Tkinter package when needed, creates `converter/.venv`, installs Python dependencies, and starts the app.
 
 Make the Linux script executable before the first launch:
 

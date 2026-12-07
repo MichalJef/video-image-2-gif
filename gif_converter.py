@@ -27,9 +27,9 @@ STILL_IMAGE_EXTENSIONS = {
 class GifConverterApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("GIF Converter")
-        self.root.geometry("820x700")
-        self.root.minsize(700, 580)
+        self.root.title("Media Converter")
+        self.root.geometry("820x750")
+        self.root.minsize(700, 620)
 
         self.events: queue.Queue[tuple] = queue.Queue()
         self.cancel_event = threading.Event()
@@ -40,6 +40,9 @@ class GifConverterApp:
         self.recursive = tk.BooleanVar(value=True)
         self.width = tk.StringVar(value="640")
         self.height = tk.StringVar()
+        self.output_format = tk.StringVar(value="GIF")
+        self.webp_method = tk.StringVar(value="Quality-based")
+        self.webp_quality = tk.StringVar(value="90")
         self.fps = tk.StringVar(value="15")
         self.colors = tk.StringVar(value="256")
         self.dither = tk.StringVar(value="sierra2_4a")
@@ -100,7 +103,7 @@ class GifConverterApp:
 
         self._label_with_help(
             options, "Output folder",
-            "Converted GIF files will be saved here. The folder is created if needed.",
+            "Converted files will be saved here. The folder is created if needed.",
         ).grid(row=0, column=0, sticky="w", pady=4)
         ttk.Entry(options, textvariable=self.output_dir).grid(
             row=0, column=1, columnspan=3, sticky="ew", padx=8, pady=4,
@@ -127,36 +130,39 @@ class GifConverterApp:
 
         self._label_with_help(
             options, "Frame rate (FPS)",
-            "Frames per second in the output GIF. Higher values look smoother but make larger files. Range: 1-60.",
+            "Frames per second in the output. Higher values look smoother but make larger files. Range: 1-60.",
         ).grid(row=2, column=0, sticky="w", pady=4)
         ttk.Entry(options, textvariable=self.fps, width=12).grid(
             row=2, column=1, sticky="w", padx=8, pady=4,
         )
-        self._label_with_help(
+        self.colors_label = self._label_with_help(
             options, "Colors (2-256)",
-            "Maximum number of colors in the generated palette. More colors can improve gradients but increase file size.",
-        ).grid(row=2, column=2, sticky="w", pady=4)
-        ttk.Entry(options, textvariable=self.colors, width=12).grid(
+            "Maximum colors for GIF or palette-optimized WebP. More colors preserve detail but may increase file size.",
+        )
+        self.colors_label.grid(row=2, column=2, sticky="w", pady=4)
+        self.colors_entry = ttk.Entry(options, textvariable=self.colors, width=12)
+        self.colors_entry.grid(
             row=2, column=3, sticky="w", padx=8, pady=4,
         )
 
-        self._label_with_help(
+        self.dither_label = self._label_with_help(
             options, "Dithering",
-            "Controls how colors are approximated when the source has more colors than the GIF palette. Try 'none' for a cleaner, smaller result.",
-        ).grid(row=3, column=0, sticky="w", pady=4)
-        dither_box = ttk.Combobox(
+            "Controls how colors are approximated when the source has more colors than the palette. Try 'none' for a cleaner, smaller result.",
+        )
+        self.dither_label.grid(row=3, column=0, sticky="w", pady=4)
+        self.dither_box = ttk.Combobox(
             options,
             textvariable=self.dither,
             values=("sierra2_4a", "sierra2", "bayer", "floyd_steinberg", "none"),
             state="readonly",
             width=18,
         )
-        dither_box.grid(row=3, column=1, sticky="w", padx=8, pady=4)
+        self.dither_box.grid(row=3, column=1, sticky="w", padx=8, pady=4)
         loop_group = ttk.Frame(options)
         loop_group.grid(row=3, column=2, columnspan=2, sticky="w", pady=4)
         ttk.Checkbutton(loop_group, text="Loop forever", variable=self.infinite_loop).pack(side="left")
         self._add_help(
-            loop_group, "Repeat the GIF continuously. Uncheck this to play it once.",
+            loop_group, "Repeat the animation continuously. Uncheck this to play it once.",
         ).pack(side="left", padx=(3, 0))
 
         self._label_with_help(
@@ -168,16 +174,54 @@ class GifConverterApp:
         )
         self._label_with_help(
             options, "Duration (s)",
-            "Optional clip length in seconds. Leave blank to convert the full input. Applies to videos and animations.",
+            "Optional clip length in seconds for videos and animations. For a still image exported as WebP, this sets its display time (default: 1 second).",
         ).grid(row=4, column=2, sticky="w", pady=4)
         ttk.Entry(options, textvariable=self.duration, width=12).grid(
             row=4, column=3, sticky="w", padx=8, pady=4,
         )
 
+        self._label_with_help(
+            options, "Output format",
+            "Choose GIF or Animated WebP. Click Formats & methods for a comparison and explanation.",
+        ).grid(row=5, column=0, sticky="w", pady=4)
+        self.format_box = ttk.Combobox(
+            options,
+            textvariable=self.output_format,
+            values=("GIF", "Animated WebP"),
+            state="readonly",
+            width=18,
+        )
+        self.format_box.grid(row=5, column=1, sticky="w", padx=8, pady=4)
+        self.format_box.bind("<<ComboboxSelected>>", self._update_format_controls)
+        ttk.Button(
+            options, text="Formats & methods...", command=self._show_conversion_info,
+        ).grid(row=5, column=2, sticky="w", padx=8, pady=4)
+
+        self._label_with_help(
+            options, "WebP method",
+            "Quality-based keeps full-color detail. Palette optimized applies the selected color limit and dithering before WebP encoding.",
+        ).grid(row=6, column=0, sticky="w", pady=4)
+        self.webp_method_box = ttk.Combobox(
+            options,
+            textvariable=self.webp_method,
+            values=("Quality-based", "Palette optimized"),
+            state="readonly",
+            width=18,
+        )
+        self.webp_method_box.grid(row=6, column=1, sticky="w", padx=8, pady=4)
+        self.webp_method_box.bind("<<ComboboxSelected>>", self._update_format_controls)
+        self.webp_quality_label = self._label_with_help(
+            options, "WebP encoder quality (0-100)",
+            "Higher values preserve more detail and create larger files. In palette mode, quality is applied after color reduction; it cannot restore colors removed by the palette.",
+        )
+        self.webp_quality_label.grid(row=6, column=2, sticky="w", pady=4)
+        self.webp_quality_entry = ttk.Entry(options, textvariable=self.webp_quality, width=12)
+        self.webp_quality_entry.grid(row=6, column=3, sticky="w", padx=8, pady=4)
+
         overwrite_group = ttk.Frame(options)
-        overwrite_group.grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 2))
+        overwrite_group.grid(row=7, column=0, columnspan=4, sticky="w", pady=(8, 2))
         ttk.Checkbutton(
-            overwrite_group, text="Overwrite existing GIFs (otherwise skip)",
+            overwrite_group, text="Overwrite existing files (otherwise skip)",
             variable=self.overwrite,
         ).pack(side="left")
         self._add_help(
@@ -188,7 +232,7 @@ class GifConverterApp:
             options,
             text="Supported input formats depend on your FFmpeg build.",
             foreground="#555555",
-        ).grid(row=6, column=0, columnspan=5, sticky="w", pady=(6, 0))
+        ).grid(row=8, column=0, columnspan=5, sticky="w", pady=(6, 0))
 
         bottom = ttk.Frame(self.root, padding=(12, 6, 12, 12))
         bottom.grid(row=2, column=0, sticky="ew")
@@ -213,6 +257,40 @@ class GifConverterApp:
         log_scrollbar = ttk.Scrollbar(log_frame, orient="vertical", command=self.log.yview)
         log_scrollbar.grid(row=0, column=1, sticky="ns")
         self.log.configure(yscrollcommand=log_scrollbar.set)
+        self._update_format_controls()
+
+    def _update_format_controls(self, _event: tk.Event | None = None) -> None:
+        is_gif = self.output_format.get() == "GIF"
+        is_webp = self.output_format.get() == "Animated WebP"
+        uses_palette = is_gif or (
+            is_webp and self.webp_method.get() == "Palette optimized"
+        )
+        palette_state = "normal" if uses_palette else "disabled"
+        self.colors_entry.configure(state=palette_state)
+        self.dither_box.configure(state="readonly" if uses_palette else "disabled")
+        for label in (self.colors_label, self.dither_label):
+            for child in label.winfo_children():
+                child.configure(state=palette_state)
+        self.webp_method_box.configure(state="readonly" if is_webp else "disabled")
+        self.webp_quality_entry.configure(state="normal" if is_webp else "disabled")
+        for child in self.webp_quality_label.winfo_children():
+            child.configure(state="normal" if is_webp else "disabled")
+
+    def _show_conversion_info(self) -> None:
+        messagebox.showinfo(
+            "Formats and conversion methods",
+            "GIF\n"
+            "Uses a two-pass palette conversion to preserve colors as effectively as GIF allows. "
+            "GIF is widely supported, including on older platforms, but is limited to 256 colors.\n\n"
+            "Animated WebP - Quality-based\n"
+            "Encodes full-color frames with libwebp. Increase quality for more detail and larger files. "
+            "WebP is often smaller than GIF and can be a good choice for Discord, depending on where it is shared.\n\n"
+            "Animated WebP - Palette optimized\n"
+            "Generates a palette first, then applies your color and dithering settings before WebP encoding. "
+            "The WebP quality setting still applies to encoding the reduced-color frames: higher values can preserve "
+            "those palette colors better, but cannot restore colors removed by the palette. Limiting colors may introduce banding.",
+            parent=self.root,
+        )
 
     def _add_help(self, parent: tk.Widget, text: str) -> ttk.Label:
         help_label = ttk.Label(parent, text="[?]", cursor="question_arrow", foreground="#175ea8")
@@ -366,10 +444,21 @@ class GifConverterApp:
             self.output_dir.set(selected)
 
     def _validate_options(self) -> dict:
+        output_format = self.output_format.get()
+        if output_format not in ("GIF", "Animated WebP"):
+            raise ValueError("Choose GIF or Animated WebP as the output format.")
+        webp_method = self.webp_method.get()
+        if webp_method not in ("Quality-based", "Palette optimized"):
+            raise ValueError("Choose a WebP conversion method.")
+        uses_palette = output_format == "GIF" or (
+            output_format == "Animated WebP" and webp_method == "Palette optimized"
+        )
+
         try:
             width = int(self.width.get())
             fps = int(self.fps.get())
-            colors = int(self.colors.get())
+            colors = int(self.colors.get()) if uses_palette else 256
+            webp_quality = int(self.webp_quality.get()) if output_format == "Animated WebP" else 90
             height_text = self.height.get().strip()
             height = int(height_text) if height_text else None
             start_text = self.start_time.get().strip()
@@ -385,8 +474,10 @@ class GifConverterApp:
             raise ValueError("Height must be blank or between 16 and 4096 pixels.")
         if not 1 <= fps <= 60:
             raise ValueError("Frame rate must be between 1 and 60 FPS.")
-        if not 2 <= colors <= 256:
+        if uses_palette and not 2 <= colors <= 256:
             raise ValueError("Color count must be between 2 and 256.")
+        if output_format == "Animated WebP" and not 0 <= webp_quality <= 100:
+            raise ValueError("WebP quality must be between 0 and 100.")
         if start is not None and (not math.isfinite(start) or start < 0):
             raise ValueError("Start time cannot be negative.")
         if duration is not None and (not math.isfinite(duration) or duration <= 0):
@@ -399,6 +490,9 @@ class GifConverterApp:
         return {
             "width": width,
             "height": height,
+            "format": output_format,
+            "webp_method": webp_method,
+            "webp_quality": webp_quality,
             "fps": fps,
             "colors": colors,
             "dither": self.dither.get(),
@@ -475,15 +569,16 @@ class GifConverterApp:
         failed = 0
         used_names: set[str] = set()
         total = len(files)
+        extension = ".gif" if options["format"] == "GIF" else ".webp"
         for index, source in enumerate(files, start=1):
             if self.cancel_event.is_set():
                 break
 
             stem = source.stem
             suffix = 2
-            output = output_dir / f"{stem}.gif"
+            output = output_dir / f"{stem}{extension}"
             while self._path_key(output) in used_names:
-                output = output_dir / f"{stem}-{suffix}.gif"
+                output = output_dir / f"{stem}-{suffix}{extension}"
                 suffix += 1
             used_names.add(self._path_key(output))
 
@@ -498,25 +593,41 @@ class GifConverterApp:
             try:
                 published = False
                 with tempfile.TemporaryDirectory(
-                    prefix=".gif-converter-", dir=output_dir,
+                    prefix=".media-converter-", dir=output_dir,
                 ) as temp_dir:
-                    palette = Path(temp_dir) / "palette.png"
-                    temporary_output = Path(temp_dir) / "converted.gif"
-                    self.events.put(("status", f"Generating palette {index}/{total}: {source.name}"))
-                    if not self._run_ffmpeg(
-                        self._palette_command(ffmpeg, source, palette, options),
-                        index,
-                        total,
-                        25,
-                    ):
-                        break
-                    self.events.put(("status", f"Creating GIF {index}/{total}: {source.name}"))
-                    if not self._run_ffmpeg(
-                        self._gif_command(ffmpeg, source, palette, temporary_output, options),
-                        index,
-                        total,
-                        75,
-                    ):
+                    temporary_output = Path(temp_dir) / f"converted{extension}"
+                    if options["format"] == "Animated WebP":
+                        if options["webp_method"] == "Palette optimized":
+                            palette = Path(temp_dir) / "palette.png"
+                            commands = [
+                                self._palette_command(ffmpeg, source, palette, options),
+                                self._webp_palette_command(
+                                    ffmpeg, source, palette, temporary_output, options,
+                                ),
+                            ]
+                            stages = ("Generating palette", "Creating palette-optimized WebP")
+                        else:
+                            commands = [
+                                self._webp_command(ffmpeg, source, temporary_output, options),
+                            ]
+                            stages = ("Creating animated WebP",)
+                    else:
+                        commands = self._gif_commands(
+                            ffmpeg, source, temporary_output, temp_dir, options,
+                        )
+                        stages = ("Generating palette", "Creating GIF")
+                    for stage_index, (command, stage) in enumerate(zip(commands, stages)):
+                        self.events.put((
+                            "status", f"{stage} {index}/{total}: {source.name}",
+                        ))
+                        if not self._run_ffmpeg(
+                            command,
+                            index,
+                            total,
+                            75 if stage_index == len(commands) - 1 else 25,
+                        ):
+                            break
+                    if self.cancel_event.is_set():
                         break
                     if not options["overwrite"] and output.exists():
                         skipped += 1
@@ -545,7 +656,7 @@ class GifConverterApp:
         self.events.put(("done", success, skipped, failed, cancelled, summary))
 
     def _timing_args(self, source: Path, options: dict) -> list[str]:
-        is_still_image = source.suffix.lower() in STILL_IMAGE_EXTENSIONS
+        is_still_image = self._is_still_image(source)
         args: list[str] = []
         if not is_still_image and options["start"] is not None:
             args.extend(("-ss", str(options["start"])))
@@ -559,8 +670,27 @@ class GifConverterApp:
         return f"scale={options['width']}:{height}:flags=lanczos"
 
     @staticmethod
-    def _fps_filter(source: Path, fps: int) -> str:
-        return "" if source.suffix.lower() in STILL_IMAGE_EXTENSIONS else f"fps={fps},"
+    def _is_still_image(source: Path) -> bool:
+        if source.suffix.lower() not in STILL_IMAGE_EXTENSIONS:
+            return False
+        if source.suffix.lower() != ".webp":
+            return True
+
+        with source.open("rb") as webp_file:
+            if webp_file.read(12)[8:12] != b"WEBP":
+                return True
+            while True:
+                chunk_header = webp_file.read(8)
+                if len(chunk_header) < 8:
+                    return True
+                chunk_type = chunk_header[:4]
+                chunk_size = int.from_bytes(chunk_header[4:], "little")
+                if chunk_type == b"ANIM":
+                    return False
+                webp_file.seek(chunk_size + chunk_size % 2, os.SEEK_CUR)
+
+    def _fps_filter(self, source: Path, fps: int) -> str:
+        return "" if self._is_still_image(source) else f"fps={fps},"
 
     def _palette_command(
         self, ffmpeg: str, source: Path, palette: Path, options: dict,
@@ -574,22 +704,90 @@ class GifConverterApp:
             *self._timing_args(source, options), "-vf", video_filter, str(palette),
         ]
 
-    def _gif_command(
-        self, ffmpeg: str, source: Path, palette: Path, output: Path, options: dict,
-    ) -> list[str]:
+    def _gif_commands(
+        self, ffmpeg: str, source: Path, output: Path, temp_dir: str, options: dict,
+    ) -> list[list[str]]:
+        palette = Path(temp_dir) / "palette.png"
         filters = (
             f"[0:v]{self._fps_filter(source, options['fps'])}"
             f"{self._scale_filter(options)}[video];"
             f"[video][1:v]paletteuse=dither={options['dither']}"
         )
         return [
+            self._palette_command(ffmpeg, source, palette, options),
+            [
+                ffmpeg, "-hide_banner", "-loglevel", "warning", "-nostats",
+                "-y" if options["overwrite"] else "-n",
+                *self._timing_args(source, options),
+                "-i", str(palette), "-filter_complex", filters,
+                "-loop", "0" if options["infinite_loop"] else "-1",
+                str(output),
+            ],
+        ]
+
+    def _webp_command(
+        self, ffmpeg: str, source: Path, output: Path, options: dict,
+    ) -> list[str]:
+        is_still_image = self._is_still_image(source)
+        if is_still_image:
+            input_args = [
+                *self._timing_args(source, options),
+                "-t", str(options["duration"] or 1),
+            ]
+            video_filter = (
+                f"loop=loop=-1:size=1:start=0,fps={options['fps']},"
+                f"{self._scale_filter(options)}"
+            )
+        else:
+            input_args = self._timing_args(source, options)
+            video_filter = (
+                f"{self._fps_filter(source, options['fps'])}{self._scale_filter(options)}"
+            )
+        return [
             ffmpeg, "-hide_banner", "-loglevel", "warning", "-nostats",
             "-y" if options["overwrite"] else "-n",
-            *self._timing_args(source, options),
-            "-i", str(palette), "-filter_complex", filters,
-            "-loop", "0" if options["infinite_loop"] else "-1",
+            *input_args,
+            "-vf", video_filter,
+            "-c:v", "libwebp", "-quality", str(options["webp_quality"]), "-an",
+            "-loop", "0" if options["infinite_loop"] else "1",
             str(output),
         ]
+
+    def _webp_palette_command(
+        self, ffmpeg: str, source: Path, palette: Path, output: Path, options: dict,
+    ) -> list[str]:
+        is_still_image = self._is_still_image(source)
+        input_args: list[str] = []
+        if not is_still_image and options["start"] is not None:
+            input_args.extend(("-ss", str(options["start"])))
+        input_args.extend(("-i", str(source), "-i", str(palette)))
+
+        if is_still_image:
+            video_filter = (
+                f"loop=loop=-1:size=1:start=0,fps={options['fps']},"
+                f"{self._scale_filter(options)}"
+            )
+        else:
+            video_filter = (
+                f"{self._fps_filter(source, options['fps'])}{self._scale_filter(options)}"
+            )
+        filters = (
+            f"[0:v]{video_filter}[video];"
+            f"[video][1:v]paletteuse=dither={options['dither']}[output]"
+        )
+        command = [
+            ffmpeg, "-hide_banner", "-loglevel", "warning", "-nostats",
+            "-y" if options["overwrite"] else "-n",
+            *input_args, "-filter_complex", filters, "-map", "[output]",
+            "-c:v", "libwebp", "-quality", str(options["webp_quality"]), "-an",
+            "-loop", "0" if options["infinite_loop"] else "1",
+        ]
+        if is_still_image:
+            command.extend(("-t", str(options["duration"] or 1)))
+        elif options["duration"] is not None:
+            command.extend(("-t", str(options["duration"])))
+        command.append(str(output))
+        return command
 
     def _run_ffmpeg(
         self,

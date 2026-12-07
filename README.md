@@ -1,13 +1,13 @@
-# GIF Converter
+# Media Converter
 
-A cross-platform graphical application for converting videos and images into GIFs using **FFmpeg**.
+A cross-platform graphical application for converting videos and images into GIFs or animated WebP files using **FFmpeg**.
 
-The conversion process uses a two-pass approach with optimized palette generation, ensuring better color accuracy and output quality.
+GIF conversion uses a two-pass approach with optimized palette generation. Animated WebP can use either direct full-color encoding with an adjustable quality setting or the same two-pass palette workflow.
 
 ## Requirements
 
 * **Python 3.10+**
-* **FFmpeg** available as `ffmpeg` in the system `PATH`
+* **FFmpeg** available as `ffmpeg` in the system `PATH` (with the `libwebp` encoder for WebP output)
 * **Tkinter** (usually included with Python on Windows; may require a separate installation on Linux)
 
 ## Launching
@@ -59,10 +59,14 @@ Quick Launch™ automatically detects the available package manager.
 ## Features
 
 * Select multiple files or entire directories, with optional recursive subdirectory scanning.
-* Configurable output width, optional height, FPS, color count, and dithering.
+* Choose GIF or animated WebP, with configurable output width, optional height, and FPS.
+* Choose quality-based or palette-optimized encoding for WebP.
+* Palette color count and dithering controls for GIF and palette-optimized WebP.
+* Adjustable WebP encoder quality (0-100) for either WebP method. In palette mode, it affects encoding after color reduction and cannot restore colors removed by the palette.
+* Still images exported as animated WebP display for one second by default; set a duration to change this.
 * Exact output dimensions when both width and height are specified. Aspect ratio is automatically preserved when height is left empty.
 * Optional start time and duration for video and animation clips.
-* Infinite GIF looping.
+* Optional infinite looping for animations.
 * Custom output directory, conversion progress, logging, and cancellation.
 * Safe handling of existing output files, with options to skip or overwrite them.
 * Automatic filename conflict resolution. Additional outputs sharing the same filename receive suffixes such as `-2`, `-3`, etc.
